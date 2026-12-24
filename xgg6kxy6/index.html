@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>הדגמה אישית</title>
+<style>
+html{background:#f6f4ef;color:#26302c}
+body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;font:400 18px/1.6 system-ui,"Segoe UI",Arial,sans-serif;text-align:center}
+main{padding:32px;max-width:26em}
+h1{font-size:24px;font-weight:600;margin:0 0 8px}
+p{margin:0}
+progress{width:220px;height:6px;margin-top:20px;accent-color:#2f5d4e}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main id="wait"><h1>טוען את האתר</h1><progress id="bar" max="1" value="0" aria-label="טעינה"></progress></main>
+<main id="lock" hidden><h1>הדף הזה פרטי</h1><p id="why">הוא נפתח רק מהקישור המלא שנשלח אליכם בוואטסאפ.</p></main>
+<script>
+(async () => {
+  const $ = (i) => document.getElementById(i), store = "demo:" + location.pathname;
+  const lock = (t) => { $("wait").hidden = true; $("lock").hidden = false; if (t) $("why").textContent = t; };
+  const m = location.hash.match(/^#k=([\w-]{43})$/);
+  let k = m && m[1];
+  if (!k) try { k = localStorage.getItem(store); } catch (e) {}
+  if (!k) return lock();
+  let res;
+  try { res = await fetch("d.bin"); if (!res.ok) throw 0; } catch (e) { return lock("הטעינה נכשלה. רעננו את הדף כדי לנסות שוב."); }
+  let raw;
+  try {
+    const total = +res.headers.get("content-length") || 0, rd = res.body.getReader(), parts = []; let n = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; if (total) $("bar").value = Math.min(1, n / total); }
+    raw = await new Blob(parts).arrayBuffer();
+  } catch (e) { return lock("הטעינה נכשלה. רעננו את הדף כדי לנסות שוב."); }
+  let buf;
+  try {
+    const kb = Uint8Array.from(atob(k.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey("raw", kb, "AES-GCM", false, ["decrypt"]);
+    buf = await crypto.subtle.decrypt({ name: "AES-GCM", iv: new Uint8Array(raw, 0, 12) }, key, new Uint8Array(raw, 12));
+  } catch (e) { try { localStorage.removeItem(store); } catch (x) {} return lock(); }
+  try { localStorage.setItem(store, k); } catch (e) {}
+  if (m) history.replaceState(null, "", location.pathname);
+  const hl = new DataView(buf).getUint32(0), td = new TextDecoder(), head = JSON.parse(td.decode(new Uint8Array(buf, 4, hl)));
+  const url = {};
+  for (const [f, type, at, len] of head.files) url[f] = URL.createObjectURL(new Blob([new Uint8Array(buf, 4 + hl + at, len)], { type }));
+  window.__u = (p) => url[p] || p;
+  document.open(); document.write(head.page.replace(/@@([^@]+)@@/g, (_, f) => url[f])); document.close();
+})();
+</script>
+</body>
+</html>
